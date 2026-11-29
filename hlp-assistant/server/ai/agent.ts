@@ -7,10 +7,11 @@ import { findCorrections, retrieve, type Hit } from '../rag/retrieval';
 import { fetchPage, learnFromPage, searchWeb } from '../rag/web';
 import { autoEvaluate } from './evaluator';
 import { getLlm } from './llm';
+import { claudeStep, isAnthropic, toAnthropicTools, type AgentMsg } from './claude';
 import { getActivePrompt, render } from './prompts';
 import { Tracer, type TraceSource } from './tracing';
 
-type Msg = OpenAI.Chat.Completions.ChatCompletionMessageParam;
+type Msg = AgentMsg;
 
 export type AgentEvent =
   | { type: 'status'; text: string }
@@ -194,6 +195,8 @@ export async function runAgent(input: AgentInput) {
 
     // 2) Agent loop: the model decides to answer or to use tools (more retrieval, web search, page reading)
     let toolsEnabled = true;
+    const claude = isAnthropic(cfg);
+    const claudeTools = claude ? toAnthropicTools(TOOLS) : [];
     for (let step = 0; step < maxSteps; step++) {
       const lastStep = step === maxSteps - 1;
       const useTools = toolsEnabled && !lastStep;
@@ -203,7 +206,23 @@ export async function runAgent(input: AgentInput) {
       const calls: { id: string; name: string; args: string }[] = [];
       type Usage = { prompt_tokens?: number; completion_tokens?: number };
       let usage: Usage | null = null;
+      let claudeContent: AgentMsg['anthropicContent'];
       try {
+        if (claude) {
+          const r = await claudeStep({
+            cfg,
+            messages,
+            tools: useTools ? claudeTools : undefined,
+            onText: (d) => emit({ type: 'token', text: d }),
+            onReset: () => emit({ type: 'reset' }),
+            signal: input.signal,
+          });
+          content = r.content;
+          calls.push(...r.calls);
+          usage = r.usage;
+          claudeContent = r.assistantContent;
+          if (r.refused && !content) content = msg(lang, 'answer.fallback');
+        } else {
         const stream = await client.chat.completions.create(
           {
             model: cfg.model,
@@ -232,6 +251,7 @@ export async function runAgent(input: AgentInput) {
           const u: Usage | null | undefined = chunk.usage ?? (chunk as unknown as { x_groq?: { usage?: Usage } }).x_groq?.usage;
           if (u) usage = u;
         }
+        }
       } catch (e) {
         gen.fail(e);
         if (input.signal?.aborted) throw e;
@@ -254,6 +274,7 @@ export async function runAgent(input: AgentInput) {
       if (content) emit({ type: 'reset' });
       messages.push({
         role: 'assistant',
+        anthropicContent: claudeContent,
         content: content || null,
         tool_calls: validCalls.map((c, i) => ({
           id: c.id || `call_${step}_${i}`,

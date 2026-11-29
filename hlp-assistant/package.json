@@ -21,6 +21,7 @@
     "dedupe": "tsx server/scripts/dedupe.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@huggingface/transformers": "^4.3.2",
     "@libsql/client": "^0.18.0",
     "@vercel/functions": "^3.12.0",

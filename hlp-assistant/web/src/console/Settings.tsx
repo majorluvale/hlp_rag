@@ -15,11 +15,11 @@ interface LlmSettings {
   source: 'console' | 'env';
 }
 
-/** OpenAI-compatible providers. Models are suggestions; "Load models" lists what the key really gives access to. */
+/** LLM providers (Anthropic uses its native SDK, the others the OpenAI-compatible API). Models are suggestions; "Load models" lists what the key really gives access to. */
 const PRESETS: { id: string; label: string; baseURL: string; model: string; fastModel: string; keyUrl?: string }[] = [
   { id: 'groq', label: 'Groq', baseURL: 'https://api.groq.com/openai/v1', model: 'openai/gpt-oss-120b', fastModel: 'openai/gpt-oss-20b', keyUrl: 'https://console.groq.com/keys' },
   { id: 'openai', label: 'OpenAI', baseURL: 'https://api.openai.com/v1', model: '', fastModel: '', keyUrl: 'https://platform.openai.com/api-keys' },
-  { id: 'anthropic', label: 'Anthropic (Claude)', baseURL: 'https://api.anthropic.com/v1', model: '', fastModel: '', keyUrl: 'https://console.anthropic.com/settings/keys' },
+  { id: 'anthropic', label: 'Anthropic (Claude)', baseURL: 'https://api.anthropic.com', model: 'claude-opus-5-5', fastModel: 'claude-haiku-5-5', keyUrl: 'https://console.anthropic.com/settings/keys' },
   { id: 'mistral', label: 'Mistral AI', baseURL: 'https://api.mistral.ai/v1', model: 'mistral-large-latest', fastModel: 'mistral-small-latest', keyUrl: 'https://console.mistral.ai/api-keys' },
   { id: 'openrouter', label: 'OpenRouter', baseURL: 'https://openrouter.ai/api/v1', model: '', fastModel: '', keyUrl: 'https://openrouter.ai/keys' },
   { id: 'azure', label: 'Azure OpenAI', baseURL: 'https://VOTRE-RESSOURCE.openai.azure.com/openai/v1', model: '', fastModel: '' },
@@ -74,7 +74,7 @@ export function Settings() {
     setMsg({ kind: 'info', text: t('set.testing') });
     try {
       const r = await api<{ ok: boolean; latencyMs?: number; reply?: string; error?: string; models: string[] }>('/admin/settings/llm/test', {
-        body: { baseURL: form.baseURL, apiKey: form.apiKey, model: form.model },
+        body: { provider: form.provider, baseURL: form.baseURL, apiKey: form.apiKey, model: form.model },
       });
       setModels(r.models ?? []);
       setMsg(

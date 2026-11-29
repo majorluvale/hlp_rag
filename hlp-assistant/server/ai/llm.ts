@@ -2,7 +2,7 @@ import OpenAI from 'openai';
 import { getLlmConfig, type LlmConfig } from '../settings';
 
 /**
- * Any OpenAI-compatible endpoint: Groq (default), OpenAI, Mistral, OpenRouter, Anthropic,
+ * Any OpenAI-compatible endpoint: Groq (default), OpenAI, Mistral, OpenRouter, (Claude: see claude.ts)
  * Azure OpenAI, Ollama, vLLM… Configured in the console (Settings) or in .env.
  */
 let cached: { key: string; client: OpenAI } | null = null;

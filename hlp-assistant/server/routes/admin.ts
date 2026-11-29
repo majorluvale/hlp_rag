@@ -4,6 +4,7 @@ import { all, batch, dbKind, get, parseJson, q, run } from '../db';
 import { runAgent } from '../ai/agent';
 import { applyReview } from '../ai/learning';
 import { makeClient } from '../ai/llm';
+import { claudeComplete, claudeModels, isAnthropic } from '../ai/claude';
 import { activatePrompt, createPromptVersion, listPrompts, PROMPT_NAMES, type PromptName } from '../ai/prompts';
 import { requireRole } from '../auth/auth';
 import { langOf } from '../i18n';
@@ -319,6 +320,17 @@ adminRouter.post('/settings/llm/test', requireRole('admin'), async (req, res) =>
   }
   const apiKey = typeof b.apiKey === 'string' && b.apiKey.trim() ? b.apiKey.trim() : baseURL === saved.baseURL ? saved.apiKey : '';
   const model = String(b.model ?? '').trim() || saved.model;
+  if (isAnthropic({ provider: String(b.provider ?? saved.provider), baseURL })) {
+    const cfg = { baseURL, apiKey, reasoningEffort: 'low' };
+    const models = await claudeModels(cfg).catch(() => [] as string[]);
+    const t0 = Date.now();
+    try {
+      const reply = await claudeComplete(cfg, model, 'Réponds uniquement par le mot OK.', 2000);
+      return res.json({ ok: true, latencyMs: Date.now() - t0, reply: reply.slice(0, 100), models });
+    } catch (e) {
+      return res.json({ ok: false, error: (e as Error).message.slice(0, 400), models });
+    }
+  }
   const client = makeClient(baseURL, apiKey);
   let models: string[] = [];
   try {
