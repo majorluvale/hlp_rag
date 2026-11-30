@@ -1,6 +1,6 @@
 import { config } from './config';
 import { dbKind, get } from './db';
-import { app, ready } from './app';
+import { app, ensureReady } from './app';
 import { getLlmConfig } from './settings';
 import { mailConfigured } from './auth/mailer';
 import { embeddingInfo } from './rag/embeddings';
@@ -8,7 +8,7 @@ import { index } from './rag/hybridIndex';
 import { ingestAll } from './rag/ingest';
 
 // Long-running server (local PC, Docker, VM). On Vercel, server/vercel.ts is used instead.
-await ready;
+await ensureReady();
 const server = app.listen(config.port, async () => {
   const llm = await getLlmConfig();
   console.log(`\nHLP Assistant → http://localhost:${config.port}`);

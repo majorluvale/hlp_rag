@@ -102,11 +102,16 @@ export async function seedPrompts() {
     const any = active ?? (await get<PromptRow>('SELECT * FROM prompts WHERE name = ? ORDER BY version DESC LIMIT 1', name));
     if (!any) {
       await run(
-        'INSERT INTO prompts (name, version, content, note, author, is_active, created_at) VALUES (?, 1, ?, ?, ?, 1, ?)',
-        name, DEFAULTS[name], `Version initiale [${hash(DEFAULTS[name])}]`, 'system', now(),
+        'INSERT OR IGNORE INTO prompts (name, version, content, note, author, is_active, created_at) VALUES (?, 1, ?, ?, ?, 1, ?)',
+        name, DEFAULTS[name], `Initial version [${hash(DEFAULTS[name])}]`, 'system', now(),
       );
     } else if (active && active.author === 'system' && hash(active.content) !== hash(DEFAULTS[name])) {
-      await createPromptVersion(name, DEFAULTS[name], `Mise à jour du prompt par défaut [${hash(DEFAULTS[name])}]`, 'system', true);
+      try {
+        await createPromptVersion(name, DEFAULTS[name], `Default prompt updated [${hash(DEFAULTS[name])}]`, 'system', true);
+      } catch (e) {
+        // several serverless instances can start at once: another one already added this version
+        if (!/UNIQUE/i.test((e as Error).message)) throw e;
+      }
     }
   }
 }

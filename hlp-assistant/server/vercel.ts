@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { app, ready } from './app';
+import { app, ensureReady } from './app';
 
 /**
  * Vercel serverless entry point (bundled by scripts/build-vercel.mjs).
@@ -7,7 +7,7 @@ import { app, ready } from './app';
  */
 export default async function handler(req: IncomingMessage, res: ServerResponse) {
   try {
-    await ready;
+    await ensureReady();
   } catch (e) {
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json; charset=utf-8');

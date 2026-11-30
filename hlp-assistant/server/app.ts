@@ -14,7 +14,7 @@ import { chatRouter } from './routes/chat';
 import { adminRouter } from './routes/admin';
 
 /** Initialises storage, default prompts and the in-memory index (once per process / serverless instance). */
-export const ready = (async () => {
+async function init() {
   await initDb();
   await seedPrompts();
   const n = await loadIndex();
@@ -29,8 +29,18 @@ export const ready = (async () => {
         'Ré-indexez (npm run ingest) ou utilisez un modèle de la même famille.',
     );
   }
-})();
-ready.catch(() => {}); // awaited (and reported) by the entry points
+}
+
+/** Initialisation, retried on the next request if it failed (a transient database error must not break the instance for good). */
+let initPromise: Promise<void> | null = null;
+export function ensureReady(): Promise<void> {
+  initPromise ??= init().catch((e) => {
+    initPromise = null;
+    throw e;
+  });
+  return initPromise;
+}
+ensureReady().catch(() => {}); // awaited (and reported) by the entry points
 
 export const app = express();
 app.set('trust proxy', true); // behind Vercel / Cloudflare Tunnel / reverse proxy
