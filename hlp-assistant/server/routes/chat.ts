@@ -178,7 +178,9 @@ chatRouter.post('/feedback', async (req, res) => {
   res.json({ ok: true });
 });
 
-chatRouter.get('/info', async (_req, res) => {
+chatRouter.get('/info', async (req, res) => {
+  // the size of the knowledge base is shown to admins only
+  if (req.user?.role !== 'admin') return res.json({ domains: config.web.domains, stats: null });
   const r = await get<{ docs: number; web: number; corrections: number }>(
     `SELECT (SELECT COUNT(*) FROM documents WHERE source_type = 'doc' AND chunks > 0) AS docs,
             (SELECT COUNT(*) FROM documents WHERE source_type = 'web' AND chunks > 0) AS web,

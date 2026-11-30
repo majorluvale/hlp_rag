@@ -236,6 +236,12 @@ export async function ensureFreshIndex() {
   lastSignature = sig;
 }
 
+/** Applies changes made by this instance right away (e.g. renamed documents), without waiting for the minute check. */
+export async function refreshIndexNow() {
+  lastCheck = 0;
+  await ensureFreshIndex();
+}
+
 /** Called after this instance changed the documents itself (its index is already up to date). */
 export async function markIndexSynced() {
   const [sig, docs] = await Promise.all([signature(), listDocs()]);

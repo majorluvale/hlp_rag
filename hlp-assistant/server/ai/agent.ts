@@ -327,7 +327,11 @@ async function executeTool(
       emit({ type: 'status', text: msg(lang, 'status.webSearch', { q: String(args.query ?? ''), site: args.site ? msg(lang, 'status.webSite', { s: String(args.site) }) : '' }) });
       const { provider, results } = await searchWeb(String(args.query ?? ''), args.site);
       sp.end(results, { provider });
-      if (!results.length) return 'Aucun résultat sur les sites de confiance.';
+      if (!results.length) {
+        return provider === 'tavily'
+          ? 'Aucun résultat sur les sites de confiance. Essaie une autre formulation (en anglais) ou un autre site.'
+          : "Recherche web indisponible pour le moment (aucune clé de recherche configurée). Réponds avec la base documentaire et signale que l'information n'a pas pu être vérifiée en ligne.";
+      }
       return results
         .map((r) => {
           const n = reg.add({ kind: 'web', title: r.title, url: r.url, snippet: r.snippet }, `w${r.url}`);

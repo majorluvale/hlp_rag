@@ -6,6 +6,7 @@ import { background } from '../background';
 import { get, now, run } from '../db';
 import { addDocument } from './ingest';
 import { cleanText } from './text';
+import { getTavilyKey } from '../settings';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
@@ -36,11 +37,11 @@ function resolveDomain(site?: string): string[] {
   return match.length ? match : config.web.domains;
 }
 
-async function tavilySearch(query: string, domains: string[]): Promise<WebResult[]> {
+async function tavilySearch(key: string, query: string, domains: string[]): Promise<WebResult[]> {
   const res = await fetch('https://api.tavily.com/search', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.web.tavilyKey}` },
-    body: JSON.stringify({ query, include_domains: domains, max_results: 6, search_depth: 'advanced' }),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ query, include_domains: domains, max_results: 6, search_depth: 'basic' }), // basic = 1 credit per search
     signal: AbortSignal.timeout(20000),
   });
   if (!res.ok) throw new Error(`Tavily ${res.status}`);
@@ -85,15 +86,19 @@ async function duckDuckGoSearch(query: string, domains: string[]): Promise<WebRe
 /** Searches only the trusted humanitarian domains (HLP AoR/GPC, NRC, UN-Habitat, Global CCCM Cluster, Global Shelter Cluster, ReliefWeb…). */
 export async function searchWeb(query: string, site?: string): Promise<{ provider: string; results: WebResult[] }> {
   const domains = resolveDomain(site);
-  if (config.web.tavilyKey) {
+  const tavily = await getTavilyKey();
+  if (tavily.key) {
     try {
-      return { provider: 'tavily', results: await tavilySearch(query, domains) };
+      const results = await tavilySearch(tavily.key, query, domains);
+      if (results.length || domains.length === config.web.domains.length) return { provider: 'tavily', results };
+      return { provider: 'tavily', results: await tavilySearch(tavily.key, query, config.web.domains) };
     } catch (e) {
       console.warn('[web] Tavily indisponible, repli DuckDuckGo :', (e as Error).message);
     }
   }
-  let results = await duckDuckGoSearch(query, domains);
-  if (!results.length && domains.length < config.web.domains.length) results = await duckDuckGoSearch(query, config.web.domains);
+  // without a key: DuckDuckGo, which often blocks requests coming from servers (Vercel)
+  let results = await duckDuckGoSearch(query, domains).catch(() => [] as WebResult[]);
+  if (!results.length && domains.length < config.web.domains.length) results = await duckDuckGoSearch(query, config.web.domains).catch(() => []);
   return { provider: 'duckduckgo', results };
 }
 

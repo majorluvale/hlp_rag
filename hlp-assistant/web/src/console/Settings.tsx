@@ -31,6 +31,7 @@ export function Settings() {
   const { t } = useI18n();
   const [saved, setSaved] = useState<LlmSettings | null>(null);
   const [system, setSystem] = useState<any>(null);
+  const [web, setWeb] = useState<{ provider: string; hasTavilyKey: boolean; tavilyHint: string; source: string } | null>(null);
   const [form, setForm] = useState({ provider: 'groq', baseURL: '', apiKey: '', clearApiKey: false, model: '', fastModel: '', temperature: '0.3', maxSteps: '6', reasoningEffort: 'low' });
   const [models, setModels] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ kind: 'ok' | 'err' | 'info'; text: string } | null>(null);
@@ -53,9 +54,10 @@ export function Settings() {
   };
 
   useEffect(() => {
-    api<{ llm: LlmSettings; system: any }>('/admin/settings').then((r) => {
+    api<{ llm: LlmSettings; system: any; web: any }>('/admin/settings').then((r) => {
       fill(r.llm);
       setSystem(r.system);
+      setWeb(r.web);
     });
   }, []);
 
@@ -202,6 +204,8 @@ export function Settings() {
         </form>
       </section>
 
+      {web && <WebSearchCard web={web} onChange={setWeb} />}
+
       {system && (
         <section className="card pad">
           <h3>{t('set.env')}</h3>
@@ -217,5 +221,45 @@ export function Settings() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Web search: Tavily key (searches only the trusted humanitarian sites). Without it, servers are usually blocked by DuckDuckGo. */
+function WebSearchCard({ web, onChange }: { web: { provider: string; hasTavilyKey: boolean; tavilyHint: string; source: string }; onChange: (w: any) => void }) {
+  const { t } = useI18n();
+  const [key, setKey] = useState('');
+  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const save = async (clear = false) => {
+    try {
+      const r = await api<{ web: any }>('/admin/settings/web', { method: 'PUT', body: clear ? { clear: true } : { tavilyKey: key } });
+      onChange(r.web);
+      setKey('');
+      setMsg({ kind: 'ok', text: t(clear ? 'web.removed' : 'web.saved') });
+    } catch (e) {
+      setMsg({ kind: 'err', text: (e as Error).message });
+    }
+  };
+  return (
+    <section className="card pad">
+      <div className="row between">
+        <h3>{t('web.title')}</h3>
+        <span className={`badge ${web.hasTavilyKey ? 'green' : 'grey'}`}>{web.hasTavilyKey ? t('web.on', { hint: web.tavilyHint }) : t('web.off')}</span>
+      </div>
+      <p className="small muted">{t('web.intro')}</p>
+      <form className="form grid2 flush" onSubmit={(e) => { e.preventDefault(); save(); }}>
+        <label className="span2">
+          {t('web.key')}
+          <input type="password" autoComplete="off" placeholder={web.hasTavilyKey ? t('web.keepKey') : 'tvly-…'} value={key} onChange={(e) => setKey(e.target.value)} />
+          <small className="muted">
+            {t('web.keyHelp')} <a href="https://app.tavily.com" target="_blank" rel="noreferrer">app.tavily.com</a>
+          </small>
+        </label>
+        {msg && <div className={`alert span2 ${msg.kind === 'ok' ? 'success' : ''}`}>{msg.text}</div>}
+        <div className="row between span2">
+          <button type="button" className="btn ghost" disabled={web.source !== 'console'} onClick={() => save(true)}>{t('web.remove')}</button>
+          <button className="btn primary" disabled={!key.trim()}>{t('common.save')}</button>
+        </div>
+      </form>
+    </section>
   );
 }

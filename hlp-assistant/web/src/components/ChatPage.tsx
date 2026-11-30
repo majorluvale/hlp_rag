@@ -31,8 +31,10 @@ export function ChatPage({ user, conversations, refreshConversations, onLogin, o
   const acronym = ACRONYM[lang];
 
   useEffect(() => {
-    api('/info').then(setInfo).catch(() => {});
-  }, []);
+    api<{ stats: { docs: number; web: number; corrections: number } | null }>('/info')
+      .then((r) => setInfo(r.stats ? { stats: r.stats } : null))
+      .catch(() => {});
+  }, [user?.role]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
@@ -214,18 +216,21 @@ export function ChatPage({ user, conversations, refreshConversations, onLogin, o
           </div>
           <p className="small">{t('rail.whatIsText')}</p>
         </section>
-        <section className="card">
-          <div className="card-head">
-            <h3>{t('rail.learning')}</h3>
-            <IconSpark width={16} height={16} />
-          </div>
-          <div className="stats">
-            <div><strong>{info?.stats.docs ?? '–'}</strong><span className="muted xsmall">{t('rail.docs')}</span></div>
-            <div><strong>{info?.stats.web ?? '–'}</strong><span className="muted xsmall">{t('rail.web')}</span></div>
-            <div><strong>{info?.stats.corrections ?? '–'}</strong><span className="muted xsmall">{t('rail.corrections')}</span></div>
-          </div>
-          <p className="small muted">{t('rail.learningText')}</p>
-        </section>
+        {/* size of the knowledge base: admins only (the server sends no stats to other users) */}
+        {info?.stats && (
+          <section className="card">
+            <div className="card-head">
+              <h3>{t('rail.learning')}</h3>
+              <IconSpark width={16} height={16} />
+            </div>
+            <div className="stats">
+              <div><strong>{info.stats.docs}</strong><span className="muted xsmall">{t('rail.docs')}</span></div>
+              <div><strong>{info.stats.web}</strong><span className="muted xsmall">{t('rail.web')}</span></div>
+              <div><strong>{info.stats.corrections}</strong><span className="muted xsmall">{t('rail.corrections')}</span></div>
+            </div>
+            <p className="small muted">{t('rail.learningText')}</p>
+          </section>
+        )}
         <footer className="foot muted xsmall">{t('rail.footer')}</footer>
       </aside>
     </main>

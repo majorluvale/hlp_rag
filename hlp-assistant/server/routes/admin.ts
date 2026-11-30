@@ -1,17 +1,17 @@
 import { Router } from 'express';
 import { config } from '../config';
-import { all, batch, dbKind, get, parseJson, q, run } from '../db';
+import { all, batch, dbKind, get, now, parseJson, q, run } from '../db';
 import { runAgent } from '../ai/agent';
 import { applyReview } from '../ai/learning';
-import { makeClient } from '../ai/llm';
+import { completeText, makeClient } from '../ai/llm';
 import { claudeComplete, claudeModels, isAnthropic } from '../ai/claude';
 import { activatePrompt, createPromptVersion, listPrompts, PROMPT_NAMES, type PromptName } from '../ai/prompts';
 import { requireRole } from '../auth/auth';
 import { langOf } from '../i18n';
 import { embeddingInfo } from '../rag/embeddings';
 import { ingestAll, ingestStatus } from '../rag/ingest';
-import { index, markIndexSynced } from '../rag/hybridIndex';
-import { getLlmConfig, getSettings, maskSecret, setSettings } from '../settings';
+import { index, markIndexSynced, refreshIndexNow } from '../rag/hybridIndex';
+import { getLlmConfig, getSettings, getTavilyKey, maskSecret, setSettings } from '../settings';
 
 export const adminRouter = Router();
 adminRouter.use(requireRole('reviewer', 'admin'));
@@ -212,6 +212,47 @@ adminRouter.get('/knowledge', async (_req, res) => {
   });
 });
 
+/**
+ * Replaces file-name titles with the document's real title, read by the LLM from its first page.
+ * Processes 15 documents per call (the console calls again with the next offset until done).
+ */
+adminRouter.post('/knowledge/titles', requireRole('admin'), async (req, res) => {
+  const offset = Math.max(0, Number(req.body?.offset ?? 0) || 0);
+  const docs = await all<{ id: string; title: string; path: string | null }>(
+    `SELECT id, title, path FROM documents WHERE source_type = 'doc' AND chunks > 0 AND (path IS NULL OR path NOT LIKE '%.md') ORDER BY id`,
+  );
+  const slice = docs.slice(offset, offset + 15);
+  const changes: { id: string; from: string; to: string }[] = [];
+  const errors: string[] = [];
+  await Promise.all(
+    slice.map(async (d) => {
+      try {
+        const rows = await all<{ text: string }>('SELECT text FROM chunks WHERE doc_id = ? ORDER BY id LIMIT 2', d.id);
+        const start = rows.map((r) => r.text).join(' ').slice(0, 2200);
+        const out = await completeText(
+          `Voici le début d'un document (nom de fichier : « ${d.path ? d.path.split(/[\\/]/).pop() : d.title} »).
+
+---
+${start}
+---
+
+Donne le titre exact du document tel qu'il est imprimé, dans sa langue d'origine, avec des majuscules normales (pas TOUT EN MAJUSCULES), sans le nom de l'organisation ni la date sauf s'ils font partie du titre. Si le document a un sous-titre court et utile, ajoute-le après « : ». Réponds uniquement par le titre (140 caractères max). Si aucun titre n'apparaît, réponds NONE.`,
+        );
+        const title = out.trim().split('\n')[0].replace(/^["«“*\s]+|["»”*\s.]+$/g, '').trim();
+        if (title && title !== 'NONE' && title.length >= 4 && title.length <= 160 && title !== d.title) {
+          await run('UPDATE documents SET title = ?, ingested_at = ? WHERE id = ?', title, now(), d.id);
+          changes.push({ id: d.id, from: d.title, to: title });
+        }
+      } catch (e) {
+        errors.push(`${d.title}: ${(e as Error).message.slice(0, 120)}`);
+      }
+    }),
+  );
+  if (changes.length) await refreshIndexNow();
+  const next = offset + slice.length;
+  res.json({ total: docs.length, next, done: next >= docs.length, changes, errors });
+});
+
 adminRouter.post('/knowledge/reindex', (_req, res) => {
   if (config.isVercel) return res.status(400).json({ error: 'Sur Vercel, lancez « npm run ingest » depuis votre PC avec DATABASE_URL pointant vers Turso.' });
   void ingestAll();
@@ -264,6 +305,10 @@ async function publicLlmSettings() {
 adminRouter.get('/settings', requireRole('admin'), async (_req, res) => {
   res.json({
     llm: await publicLlmSettings(),
+    web: await (async () => {
+      const t = await getTavilyKey();
+      return { provider: t.key ? 'tavily' : 'duckduckgo', hasTavilyKey: Boolean(t.key), tavilyHint: maskSecret(t.key), source: t.source };
+    })(),
     system: { database: dbKind(), embedding: embeddingInfo, vercel: config.isVercel, langfuse: Boolean(config.langfuse.publicKey) },
   });
 });
@@ -309,6 +354,15 @@ adminRouter.put('/settings/llm', requireRole('admin'), async (req, res) => {
 });
 
 /** Tests a configuration (the form values, or the saved key if the field is left empty) and lists available models. */
+adminRouter.put('/settings/web', requireRole('admin'), async (req, res) => {
+  const b = req.body ?? {};
+  const key = typeof b.tavilyKey === 'string' ? b.tavilyKey.trim() : '';
+  if (!b.clear && !/^tvly-[\w-]{10,}$/.test(key)) return res.status(400).json({ error: 'Invalid Tavily key (it starts with tvly-)' });
+  await setSettings({ 'web.tavily_key': b.clear ? null : key }, req.user.email ?? req.user.id);
+  const t = await getTavilyKey();
+  res.json({ web: { provider: t.key ? 'tavily' : 'duckduckgo', hasTavilyKey: Boolean(t.key), tavilyHint: maskSecret(t.key), source: t.source } });
+});
+
 adminRouter.post('/settings/llm/test', requireRole('admin'), async (req, res) => {
   const saved = await getLlmConfig();
   const b = req.body ?? {};

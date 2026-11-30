@@ -8,7 +8,7 @@ import { all, batch, now, q } from './db';
  * AES-256-GCM using a key derived from SESSION_SECRET and are never sent back to the browser.
  */
 
-const SECRET_KEYS = new Set(['llm.api_key']);
+const SECRET_KEYS = new Set(['llm.api_key', 'web.tavily_key']);
 const KEY = crypto.createHash('sha256').update(`${config.sessionSecret}:settings:v1`).digest();
 const CACHE_MS = 15_000;
 
@@ -84,6 +84,14 @@ export async function getLlmConfig(): Promise<LlmConfig> {
     reasoningEffort: s.get('llm.reasoning_effort') ?? config.llm.reasoningEffort,
     source: fromConsole ? 'console' : 'env',
   };
+}
+
+/** Web search key (Tavily): console value first, then TAVILY_API_KEY. */
+export async function getTavilyKey(): Promise<{ key: string; source: 'console' | 'env' | 'none' }> {
+  const s = await getSettings();
+  const fromConsole = s.get('web.tavily_key');
+  if (fromConsole) return { key: fromConsole, source: 'console' };
+  return config.web.tavilyKey ? { key: config.web.tavilyKey, source: 'env' } : { key: '', source: 'none' };
 }
 
 export const maskSecret = (s: string) => (s ? `••••${s.slice(-4)}` : '');

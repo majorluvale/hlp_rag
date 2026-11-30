@@ -63,9 +63,12 @@ export function Knowledge({ isAdmin }: { isAdmin: boolean }) {
     <section className="card pad">
       <div className="row between">
         <h3>{t('kb.title')}</h3>
+        <span className="row gap8">
+        {isAdmin && <TitlesButton onDone={load} />}
         <button className="btn primary" disabled={st.running || !d.canIngest} title={d.canIngest ? '' : t('kb.vercelHint')} onClick={async () => { await api('/admin/knowledge/reindex', { body: {} }); load(); }}>
           {st.running ? t('kb.indexing', { done: st.done, total: st.total }) : t('kb.index')}
         </button>
+        </span>
       </div>
       <p className="small muted">{t('kb.intro')}</p>
       {!d.canIngest && <div className="alert info">{t('kb.vercel')}</div>}
@@ -135,5 +138,31 @@ export function Users({ isAdmin }: { isAdmin: boolean }) {
         </tbody>
       </table>
     </section>
+  );
+}
+
+/** Asks the LLM for each document's real title (read on its first page), 15 documents per request. */
+function TitlesButton({ onDone }: { onDone: () => void }) {
+  const { t } = useI18n();
+  const [progress, setProgress] = useState<{ done: number; total: number; changed: number } | null>(null);
+  const run = async () => {
+    if (!confirm(t('kb.titlesConfirm'))) return;
+    let offset = 0;
+    let changed = 0;
+    for (;;) {
+      const r = await api<{ total: number; next: number; done: boolean; changes: unknown[]; errors: string[] }>('/admin/knowledge/titles', { body: { offset } });
+      changed += r.changes.length;
+      setProgress({ done: r.next, total: r.total, changed });
+      if (r.done) break;
+      offset = r.next;
+    }
+    onDone();
+    alert(t('kb.titlesDone', { n: changed }));
+    setProgress(null);
+  };
+  return (
+    <button className="btn outline" disabled={Boolean(progress)} onClick={run} title={t('kb.titlesHelp')}>
+      {progress ? t('kb.titlesRunning', { done: progress.done, total: progress.total }) : t('kb.titles')}
+    </button>
   );
 }
