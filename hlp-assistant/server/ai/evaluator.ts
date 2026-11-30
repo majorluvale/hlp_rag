@@ -13,7 +13,7 @@ export async function autoEvaluate(traceId: string, question: string, answer: st
     const prompt = render((await getActivePrompt('judge')).content, {
       question,
       answer,
-      sources: sources.map((s) => `[${s.n}] ${s.title}: ${s.snippet.slice(0, 500)}`).join('\n') || '(aucune)',
+      sources: sources.map((s) => `[${s.n}] ${s.title}: ${s.snippet.slice(0, 500)}`).join('\n') || '(none)',
     });
     const raw = isAnthropic(cfg)
       ? await claudeComplete(cfg, cfg.fastModel, prompt)

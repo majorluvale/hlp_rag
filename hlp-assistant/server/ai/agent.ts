@@ -37,10 +37,10 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     function: {
       name: 'search_knowledge',
       description:
-        "Recherche dans la base documentaire HLP interne (guidances NRC, AoR HLP, Protection, CCCM, Shelter, SLSC…). Utilise des mots-clés précis ; reformule en anglais si besoin.",
+        "Searches the internal HLP knowledge base (NRC guidance, HLP AoR, Protection, CCCM, Shelter, SLSC…). Use precise keywords; rephrase in English if needed.",
       parameters: {
         type: 'object',
-        properties: { query: { type: 'string', description: 'Requête de recherche' } },
+        properties: { query: { type: 'string', description: 'Search query' } },
         required: ['query'],
       },
     },
@@ -49,12 +49,12 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'search_web',
-      description: `Recherche des informations à jour sur les sites officiels de confiance uniquement : ${config.web.domains.join(', ')}. À utiliser pour les actualités, la réforme des clusters, les contextes pays, les publications récentes.`,
+      description: `Searches up-to-date information on trusted official websites only: ${config.web.domains.join(', ')}. Use it for news, the cluster reform, country contexts and recent publications.`,
       parameters: {
         type: 'object',
         properties: {
-          query: { type: 'string', description: 'Requête (de préférence en anglais)' },
-          site: { type: 'string', description: `Optionnel : restreindre à un domaine parmi ${config.web.domains.join(', ')}` },
+          query: { type: 'string', description: 'Query (preferably in English)' },
+          site: { type: 'string', description: `Optional: restrict to one domain among ${config.web.domains.join(', ')}` },
         },
         required: ['query'],
       },
@@ -64,7 +64,7 @@ const TOOLS: OpenAI.Chat.Completions.ChatCompletionTool[] = [
     type: 'function',
     function: {
       name: 'read_webpage',
-      description: 'Lit le contenu d’une page web ou d’un PDF trouvé via search_web (domaines de confiance uniquement).',
+      description: 'Reads the content of a web page or PDF found with search_web (trusted domains only).',
       parameters: {
         type: 'object',
         properties: { url: { type: 'string' } },
@@ -100,7 +100,7 @@ class SourceRegistry {
 }
 
 function formatHits(hits: Hit[], reg: SourceRegistry): string {
-  if (!hits.length) return '(aucun extrait pertinent trouvé)';
+  if (!hits.length) return '(no relevant excerpt found)';
   return hits
     .map((h) => {
       const n = reg.addHit(h);
@@ -111,27 +111,27 @@ function formatHits(hits: Hit[], reg: SourceRegistry): string {
 }
 
 export async function buildUserContext(user: UserRow | null, lang: Lang = 'en'): Promise<string> {
-  const uiLang = `- Langue de l'interface : ${lang === 'fr' ? 'français' : 'anglais'} (à utiliser si la langue de la question est ambiguë)`;
-  if (!user) return `- Utilisateur de test (playground)\n${uiLang}`;
+  const uiLang = `- Interface language: ${lang === 'fr' ? 'French' : 'English'} (use it if the language of the question is ambiguous)`;
+  if (!user) return `- Test user (playground)\n${uiLang}`;
   const p = parseJson<UserProfile>(user.profile_json, {});
   const lines = [
-    `- Statut : ${user.is_guest ? 'invité (non connecté)' : 'connecté'}${user.role === 'reviewer' || user.role === 'admin' ? ' — membre de l’équipe HLP' : ''}`,
-    user.display_name && `- Nom / pseudo : ${user.display_name}`,
-    p.jobTitle && `- Fonction : ${p.jobTitle}`,
-    p.organisation && `- Organisation : ${p.organisation}`,
-    p.sector && `- Secteur : ${p.sector}`,
-    p.country && `- Pays / opération : ${p.country}`,
-    p.expertise && `- Niveau en HLP : ${p.expertise}`,
-    p.language && `- Langue préférée : ${p.language}`,
-    p.interests && `- Centres d'intérêt : ${p.interests}`,
+    `- Status: ${user.is_guest ? 'guest (not signed in)' : 'signed in'}${user.role === 'reviewer' || user.role === 'admin' ? ' — member of the HLP team' : ''}`,
+    user.display_name && `- Name / nickname: ${user.display_name}`,
+    p.jobTitle && `- Job title: ${p.jobTitle}`,
+    p.organisation && `- Organisation: ${p.organisation}`,
+    p.sector && `- Sector: ${p.sector}`,
+    p.country && `- Country / operation: ${p.country}`,
+    p.expertise && `- HLP expertise: ${p.expertise}`,
+    p.language && `- Preferred language: ${p.language}`,
+    p.interests && `- Interests: ${p.interests}`,
     uiLang,
   ].filter(Boolean) as string[];
   const recent = await all<{ title: string }>(
     'SELECT title FROM conversations WHERE user_id = ? ORDER BY updated_at DESC LIMIT 5',
     user.id,
   );
-  if (recent.length) lines.push(`- Sujets récents : ${recent.map((r) => r.title).join(' ; ')}`);
-  if (lines.length === 2) lines.push('- Profil non renseigné : reste accessible, demande le contexte (pays, rôle) si cela change la réponse.');
+  if (recent.length) lines.push(`- Recent topics: ${recent.map((r) => r.title).join('; ')}`);
+  if (lines.length === 2) lines.push('- Profile not filled in: stay accessible, and ask for context (country, role) if it changes the answer.');
   return lines.join('\n');
 }
 
@@ -173,14 +173,14 @@ export async function runAgent(input: AgentInput) {
       ? corrections
           .map((c) => {
             const n = reg.add({ kind: 'correction', title: msg(lang, 'source.validated'), snippet: c.correctedAnswer }, `co${c.id}`);
-            return `[${n}] Question similaire : « ${c.question} »\nRéponse validée : ${c.correctedAnswer}`;
+            return `[${n}] Similar question: "${c.question}"\nValidated answer: ${c.correctedAnswer}`;
           })
           .join('\n\n')
-      : '(aucune)';
+      : '(none)';
     const knowledge = formatHits(hits, reg);
 
     const systemText = render(input.promptOverride ?? system.content, {
-      date: new Date().toLocaleDateString('fr-FR', { dateStyle: 'full' }),
+      date: new Date().toLocaleDateString('en-GB', { dateStyle: 'full' }),
       user_context: userContext,
       corrections: correctionsText,
       knowledge,
@@ -329,13 +329,13 @@ async function executeTool(
       sp.end(results, { provider });
       if (!results.length) {
         return provider === 'tavily'
-          ? 'Aucun résultat sur les sites de confiance. Essaie une autre formulation (en anglais) ou un autre site.'
-          : "Recherche web indisponible pour le moment (aucune clé de recherche configurée). Réponds avec la base documentaire et signale que l'information n'a pas pu être vérifiée en ligne.";
+          ? 'No results on the trusted sites. Try another wording (in English) or another site.'
+          : 'Web search is unavailable at the moment (no search key configured). Answer from the knowledge base and say that the information could not be checked online.';
       }
       return results
         .map((r) => {
           const n = reg.add({ kind: 'web', title: r.title, url: r.url, snippet: r.snippet }, `w${r.url}`);
-          return `[${n}] ${r.title}\nURL : ${r.url}\n${r.snippet}`;
+          return `[${n}] ${r.title}\nURL: ${r.url}\n${r.snippet}`;
         })
         .join('\n\n');
     }
@@ -349,10 +349,10 @@ async function executeTool(
       sp.end({ title: page.title, chars: page.text.length, cached: page.cached });
       return `[${n}] ${page.title} (${page.url})\n${page.text.slice(0, 12000)}`;
     }
-    sp.fail(`Outil inconnu : ${name}`);
-    return `Outil inconnu : ${name}`;
+    sp.fail(`Unknown tool: ${name}`);
+    return `Unknown tool: ${name}`;
   } catch (e) {
     sp.fail(e);
-    return `Erreur de l'outil ${name} : ${(e as Error).message}`;
+    return `Tool ${name} failed: ${(e as Error).message}`;
   }
 }

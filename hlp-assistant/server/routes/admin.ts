@@ -230,13 +230,13 @@ adminRouter.post('/knowledge/titles', requireRole('admin'), async (req, res) => 
         const rows = await all<{ text: string }>('SELECT text FROM chunks WHERE doc_id = ? ORDER BY id LIMIT 2', d.id);
         const start = rows.map((r) => r.text).join(' ').slice(0, 2200);
         const out = await completeText(
-          `Voici le début d'un document (nom de fichier : « ${d.path ? d.path.split(/[\\/]/).pop() : d.title} »).
+          `Here is the beginning of a document (file name: "${d.path ? d.path.split(/[\\/]/).pop() : d.title}").
 
 ---
 ${start}
 ---
 
-Donne le titre exact du document tel qu'il est imprimé, dans sa langue d'origine, avec des majuscules normales (pas TOUT EN MAJUSCULES), sans le nom de l'organisation ni la date sauf s'ils font partie du titre. Si le document a un sous-titre court et utile, ajoute-le après « : ». Réponds uniquement par le titre (140 caractères max). Si aucun titre n'apparaît, réponds NONE.`,
+Give the document's exact title as printed on it, in its original language, with normal capitalisation (not ALL CAPS), without the organisation's name or the date unless they are part of the title. If the document has a short, useful subtitle, add it after ": ". Reply with the title only (140 characters max). If no title appears, reply NONE.`,
         );
         const title = out.trim().split('\n')[0].replace(/^["«“*\s]+|["»”*\s.]+$/g, '').trim();
         if (title && title !== 'NONE' && title.length >= 4 && title.length <= 160 && title !== d.title) {
